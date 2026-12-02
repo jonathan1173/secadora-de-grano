@@ -1,5 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'react'
+import { ActivityIcon, BellIcon, ChartLineIcon, ChevronRightIcon, ClockIcon, FanIcon, LayoutGridIcon, RefreshCwIcon, SettingsIcon, SunIcon, ThermometerIcon, WifiIcon } from 'lucide-animated'
+import { Line } from 'react-chartjs-2'
+import { Chart as ChartJS, CategoryScale, Filler, LineElement, LinearScale, PointElement, Tooltip, type ChartOptions } from 'chart.js'
 import './App.css'
+import './agriculture.css'
 
 type DryingRow = {
   id: number; temperature_tray_1: number | null; humidity_tray_1: number | null
@@ -22,28 +26,39 @@ const duration = (value?: number | null) => {
   const seconds = Math.max(0, value ?? 0)
   return `${String(Math.floor(seconds / 3600)).padStart(2, '0')}:${String(Math.floor(seconds % 3600 / 60)).padStart(2, '0')}`
 }
-function Icon({ name, size = 19 }: { name: string; size?: number }) {
-  const paths: Record<string, string> = {
-    grid: 'M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z',
-    pulse: 'M22 12h-4l-3 9L9 3l-3 9H2', grain: 'M12 22V5 M12 12c-5 0-8-3-8-8 5 0 8 3 8 8Zm0 4c0-5 3-8 8-8 0 5-3 8-8 8Z',
-    chart: 'M3 3v18h18 M8 15l4-4 4 3 5-7', clock: 'M12 8v4l3 2 M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z',
-    settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.7 3-0.2-.1a1.7 1.7 0 0 0-1.8.1l-.2.1h-3.5l-.1-.2a1.7 1.7 0 0 0-1.6-1.1 1.7 1.7 0 0 0-.9.3l-.2.1-3-1.7.1-.2a1.7 1.7 0 0 0-.1-1.8l-.1-.2v-3.5l.2-.1a1.7 1.7 0 0 0 .8-1.6 1.7 1.7 0 0 0-.3-.9l-.1-.2 1.7-3 .2.1a1.7 1.7 0 0 0 1.8-.1l.2-.1h3.5l.1.2a1.7 1.7 0 0 0 1.6 1.1 1.7 1.7 0 0 0 .9-.3l.2-.1 3 1.7-.1.2a1.7 1.7 0 0 0 .1 1.8l.1.2v3.5z',
-    bell: 'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9 M10 21h4', chevron: 'm9 18 6-6-6-6', refresh: 'M20 7v5h-5 M4 17v-5h5 M5.6 9A7 7 0 0 1 18 6l2 6 M4 12l2 6a7 7 0 0 0 12.4-3', wifi: 'M5 12.55a11 11 0 0 1 14.08 0 M1.42 9a16 16 0 0 1 21.16 0 M8.53 16.11a6 6 0 0 1 6.95 0 M12 20h.01',
-  }
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name] ?? paths.grid} /></svg>
+type IconName = 'grid' | 'pulse' | 'grain' | 'chart' | 'clock' | 'settings' | 'bell' | 'chevron' | 'refresh' | 'wifi' | 'fan' | 'temp'
+const iconMap: Record<IconName, ComponentType<{ size?: number; className?: string; animateOnHover?: boolean; 'aria-hidden'?: boolean }>> = {
+  grid: LayoutGridIcon, pulse: ActivityIcon, grain: SunIcon, chart: ChartLineIcon, clock: ClockIcon,
+  settings: SettingsIcon, bell: BellIcon, chevron: ChevronRightIcon, refresh: RefreshCwIcon,
+  wifi: WifiIcon, fan: FanIcon, temp: ThermometerIcon,
 }
+function Icon({ name, size = 19, className = '' }: { name: IconName; size?: number; className?: string }) {
+  const AnimatedIcon = iconMap[name]
+  return <AnimatedIcon size={size} className={`animated-icon ${className}`} animateOnHover aria-hidden={true} />
+}
+ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip)
+ChartJS.defaults.font.family = "'DM Sans', sans-serif"
 function TrendChart({ rows, field, color, suffix, title }: { rows: DryingRow[]; field: keyof DryingRow; color: string; suffix: string; title: string }) {
-  const values = [...rows].reverse().map(row => Number(row[field])).filter(Number.isFinite)
-  const min = Math.min(...values, 0), max = Math.max(...values, 1), spread = max - min || 1
-  const points = values.map((value, i) => `${values.length === 1 ? 50 : i / (values.length - 1) * 100},${94 - (value - min) / spread * 78}`).join(' ')
-  return <div className="chart-wrap" aria-label={title}>
-    <div className="chart-axis"><span>{number(max)}{suffix}</span><span>{number((max + min) / 2)}{suffix}</span><span>{number(min)}{suffix}</span></div>
-    <svg className="chart" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={`Tendencia ${title}`}>
-      {[16, 55, 94].map(y => <line key={y} x1="0" x2="100" y1={y} y2={y} className="gridline" />)}
-      {points && <><polygon points={`0,100 ${points} 100,100`} fill={color} opacity=".08"/><polyline points={points} fill="none" stroke={color} strokeWidth="1.8" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round"/></>}
-    </svg>
-    <div className="chart-times"><span>{rows.length ? stamp(rows.at(-1)?.recorded_at) : '—'}</span><span>{rows.length ? stamp(rows[0]?.recorded_at) : '—'}</span></div>
-  </div>
+  const ordered = [...rows].reverse()
+  const dataset = {
+    labels: ordered.map(row => stamp(row.recorded_at)),
+    datasets: [{
+      label: title,
+      data: ordered.map(row => row[field] == null ? null : Number(row[field])),
+      borderColor: color, backgroundColor: `${color}24`, fill: true, tension: 0.36,
+      borderWidth: 2, pointRadius: ordered.length > 36 ? 0 : 2,
+      pointHoverRadius: 4, pointBackgroundColor: color, spanGaps: true,
+    }],
+  }
+  const options: ChartOptions<'line'> = {
+    responsive: true, maintainAspectRatio: false, animation: { duration: 450 },
+    plugins: { legend: { display: false }, tooltip: { displayColors: false, callbacks: { label: context => `${context.parsed.y ?? '—'} ${suffix}` } } },
+    scales: {
+      x: { grid: { display: false }, border: { display: false }, ticks: { maxTicksLimit: 6, color: '#889184', font: { size: 9 } } },
+      y: { border: { display: false, dash: [4, 4] }, grid: { color: '#e7e8de' }, ticks: { color: '#889184', font: { size: 9 }, callback: value => `${value}${suffix}` } },
+    },
+  }
+  return <div className="chart-wrap"><Line data={dataset} options={options} aria-label={`Tendencia ${title}`} role="img" /></div>
 }
 function App() {
   const [page, setPage] = useState<'overview' | 'sensors' | 'trends' | 'history' | 'device'>('overview')
@@ -109,9 +124,9 @@ function App() {
           <div className="process-metrics"><div><small>TIEMPO TRANSCURRIDO</small><b>{duration(status?.elapsed_time)}<span> h</span></b></div><div><small>TIEMPO RESTANTE</small><b>{duration(status?.remaining_time)}<span> h</span></b></div><div className="progress-metric"><small>AVANCE DEL CICLO <b>{progress}%</b></small><div className="progress-track"><span style={{ width: `${progress}%` }}/></div><small className="progress-caption">{status?.drying_active ? 'Proceso en ejecución' : 'Esperando inicio del proceso'}</small></div></div>
         </section>
         <section className="kpi-grid" aria-label="Indicadores principales">
-          <article className="kpi-card"><div className="kpi-top"><span>Temperatura promedio</span><span className="kpi-icon temp"><span>°</span></span></div><div className="kpi-value">{number(avgTemp)}<small>°C</small></div><div className="kpi-foot"><span className="kpi-dot orange"/>Lectura más reciente</div></article>
+          <article className="kpi-card"><div className="kpi-top"><span>Temperatura promedio</span><span className="kpi-icon temp"><Icon name="temp" size={17}/></span></div><div className="kpi-value">{number(avgTemp)}<small>°C</small></div><div className="kpi-foot"><span className="kpi-dot orange"/>Lectura más reciente</div></article>
           <article className="kpi-card"><div className="kpi-top"><span>Humedad promedio</span><span className="kpi-icon humidity"><Icon name="pulse" size={17}/></span></div><div className="kpi-value">{number(avgHumidity)}<small>%</small></div><div className="kpi-foot"><span className="kpi-dot blue"/>Lectura más reciente</div></article>
-          <article className="kpi-card"><div className="kpi-top"><span>Ventiladores activos</span><span className="kpi-icon fan"><Icon name="settings" size={17}/></span></div><div className="kpi-value">{status ? `${Number(Boolean(status.fan_1_state)) + Number(Boolean(status.fan_2_state))}` : '—'}<small> / 2</small></div><div className="kpi-foot"><span className="kpi-dot green"/>{status ? 'Equipos en operación' : 'Sin telemetría disponible'}</div></article>
+          <article className="kpi-card"><div className="kpi-top"><span>Ventiladores activos</span><span className="kpi-icon fan"><Icon name="fan" size={17} className={status?.fan_1_state || status?.fan_2_state ? 'fan-animated' : ''}/></span></div><div className="kpi-value">{status ? `${Number(Boolean(status.fan_1_state)) + Number(Boolean(status.fan_2_state))}` : '—'}<small> / 2</small></div><div className="kpi-foot"><span className="kpi-dot green"/>{status ? 'Equipos en operación' : 'Sin telemetría disponible'}</div></article>
           <article className="kpi-card"><div className="kpi-top"><span>Conectividad del sistema</span><span className="kpi-icon connection"><Icon name="wifi" size={18}/></span></div><div className="kpi-value connection-value"><i className={connected ? '' : 'offline'}/>{connected ? 'Operativo' : 'Sin conexión'}</div><div className="kpi-foot"><span className={`kpi-dot ${connected ? 'green' : 'muted'}`}/>{status?.last_heartbeat ? `Señal ${stamp(status.last_heartbeat)}` : 'Sin señal del dispositivo'}</div></article>
         </section>
         </>}
