@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'react'
+import { useCallback, useEffect, useState, type ComponentType } from 'react'
 import { ActivityIcon, BellIcon, ChartLineIcon, ChevronRightIcon, ClockIcon, FanIcon, LayoutGridIcon, RefreshCwIcon, SettingsIcon, SunIcon, ThermometerIcon, WifiIcon } from 'lucide-animated'
 import { Line } from 'react-chartjs-2'
 import { Chart as ChartJS, CategoryScale, Filler, LineElement, LinearScale, PointElement, Tooltip, type ChartOptions } from 'chart.js'
@@ -22,10 +22,6 @@ const apiKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 const hasConfig = Boolean(apiUrl && apiKey)
 const number = (value: number | null | undefined, digits = 1) => value == null ? '—' : value.toFixed(digits)
 const stamp = (value?: string | null, options?: Intl.DateTimeFormatOptions) => value ? new Date(value).toLocaleString('es-NI', options ?? { hour: '2-digit', minute: '2-digit' }) : 'Sin registro'
-const duration = (value?: number | null) => {
-  const seconds = Math.max(0, value ?? 0)
-  return `${String(Math.floor(seconds / 3600)).padStart(2, '0')}:${String(Math.floor(seconds % 3600 / 60)).padStart(2, '0')}`
-}
 type IconName = 'grid' | 'pulse' | 'grain' | 'chart' | 'clock' | 'settings' | 'bell' | 'chevron' | 'refresh' | 'wifi' | 'fan' | 'temp'
 const iconMap: Record<IconName, ComponentType<{ size?: number; className?: string; animateOnHover?: boolean; 'aria-hidden'?: boolean }>> = {
   grid: LayoutGridIcon, pulse: ActivityIcon, grain: SunIcon, chart: ChartLineIcon, clock: ClockIcon,
@@ -55,12 +51,18 @@ function TrendChart({ rows, field, color, suffix, title }: { rows: DryingRow[]; 
     plugins: { legend: { display: false }, tooltip: { displayColors: false, callbacks: { label: context => `${context.parsed.y ?? '—'} ${suffix}` } } },
     scales: {
       x: { grid: { display: false }, border: { display: false }, ticks: { maxTicksLimit: 6, color: '#889184', font: { size: 9 } } },
-      y: { border: { display: false, dash: [4, 4] }, grid: { color: '#e7e8de' }, ticks: { color: '#889184', font: { size: 9 }, callback: value => `${value}${suffix}` } },
+      y: { border: { display: false, dash: [4, 4] }, grid: { color: 'rgba(57,82,65,.09)' }, ticks: { color: '#78877d', padding: 9, font: { size: 10 }, callback: value => `${value}${suffix}` } },
     },
   }
   return <div className="chart-wrap"><Line data={dataset} options={options} aria-label={`Tendencia ${title}`} role="img" /></div>
 }
 function App() {
+  const [entered, setEntered] = useState(false)
+  const [username, setUsername] = useState('admin-agricola')
+  const [password, setPassword] = useState('1234')
+  const [devices, setDevices] = useState(['SECADOR_001'])
+  const [device, setDevice] = useState('SECADOR_001')
+  const [deviceMenu, setDeviceMenu] = useState(false)
   const [page, setPage] = useState<'overview' | 'sensors' | 'trends' | 'history' | 'device'>('overview')
   const [status, setStatus] = useState<DeviceStatus | null>(null)
   const [history, setHistory] = useState<DryingRow[]>([])
@@ -90,15 +92,27 @@ function App() {
   const avgTemp = latest?.average_temperature ?? (latest ? mean([latest.temperature_tray_1, latest.temperature_tray_2, latest.temperature_tray_3]) : null)
   const avgHumidity = latest?.average_humidity ?? (latest ? mean([latest.humidity_tray_1, latest.humidity_tray_2, latest.humidity_tray_3]) : null)
   const processState = status?.drying_active ? (status.drying_paused ? 'Pausado' : 'En curso') : 'En espera'
-  const progress = useMemo(() => { const total = (status?.elapsed_time ?? 0) + (status?.remaining_time ?? 0); return total > 0 ? Math.min(100, Math.round((status?.elapsed_time ?? 0) / total * 100)) : 0 }, [status])
   const connected = Boolean(status?.esp32_online && status?.wifi_connected && status?.server_connected)
   const trays = [1, 2, 3].map(n => ({ n, temp: latest?.[`temperature_tray_${n}` as keyof DryingRow] as number | null, hum: latest?.[`humidity_tray_${n}` as keyof DryingRow] as number | null }))
+  const tempValues = history.map(row => row.average_temperature).filter((value): value is number => value != null)
+  const humidityValues = history.map(row => row.average_humidity).filter((value): value is number => value != null)
+  const rangeStats = (values: number[]) => values.length ? { min: Math.min(...values), max: Math.max(...values) } : null
+  const tempStats = rangeStats(tempValues), humidityStats = rangeStats(humidityValues)
+
+  if (!entered) return <main className="landing-page">
+    <nav className="landing-nav"><a className="landing-brand" href="#inicio"><span className="brand-mark"><Icon name="grain" size={23}/></span><span>Grano<span>Control</span></span></a><a className="landing-nav-link" href="#plataforma">La plataforma</a><a className="landing-nav-cta" href="#acceso">Acceder al panel <Icon name="chevron" size={15}/></a></nav>
+    <section className="landing-hero" id="inicio"><div className="hero-copy"><div className="hero-eyebrow"><i/> TECNOLOGÍA PARA EL CAMPO</div><h1>El control de tu<br/><em>secado, en un solo lugar.</em></h1><p>Una vista clara de la temperatura, humedad y condiciones de tus granos. Toma mejores decisiones en cada etapa del proceso.</p><div className="hero-actions"><a className="hero-primary" href="#acceso">Explorar plataforma <Icon name="chevron" size={16}/></a><span>Monitoreo inteligente para una cosecha de calidad</span></div><div className="hero-proof"><div className="proof-avatars"><b>GC</b><b>+</b></div><span><strong>Precisión en cada lectura</strong><small>Diseñado para el secado agrícola</small></span></div></div>
+    <div className="hero-visual"><div className="sun-glow"/><div className="grain-stalk stalk-one">🌾</div><div className="grain-stalk stalk-two">🌾</div><div className="grain-stalk stalk-three">🌾</div><div className="floating-readout readout-temp"><span className="readout-icon">⌁</span><span><small>TEMPERATURA</small><b>38.4 <i>°C</i></b></span><span className="readout-trend">↗ 2.4%</span></div><div className="floating-readout readout-hum"><span className="readout-icon">◌</span><span><small>HUMEDAD</small><b>14.2 <i>%</i></b></span><span className="readout-trend">↘ 1.8%</span></div><div className="visual-caption"><span><i/> SISTEMA DE MONITOREO</span><b>Secado agrícola<br/>de precisión</b></div></div></section>
+    <section className="landing-features" id="plataforma"><div><span>01</span><b>Datos en tiempo real</b><small>Temperatura y humedad en cada bandeja.</small></div><div><span>02</span><b>Una vista completa</b><small>Estado operativo y condiciones del proceso.</small></div><div><span>03</span><b>Decisiones informadas</b><small>Tendencias e historial siempre a mano.</small></div></section>
+    <section className="login-section" id="acceso"><div className="login-context"><div className="hero-eyebrow"><i/> ACCESO A LA PLATAFORMA</div><h2>Tu operación,<br/><em>bajo control.</em></h2><p>Ingresa al centro de monitoreo de tu planta de secado.</p><span className="demo-note">Acceso demostrativo · Sin autenticación ni conexión real</span></div><form className="login-card" onSubmit={event => { event.preventDefault(); setEntered(true) }}><div className="login-card-icon"><Icon name="grain" size={20}/></div><h3>Bienvenido</h3><p>Ingresa tus datos para continuar</p><label htmlFor="username">Usuario</label><input id="username" autoComplete="username" value={username} onChange={e => setUsername(e.target.value)}/><label htmlFor="password">Contraseña</label><input id="password" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)}/><button className="login-submit" type="submit">Entrar al panel <Icon name="chevron" size={16}/></button><small className="login-hint">Demostración visual · usuario admin-agricola · clave 1234</small></form></section>
+    <footer className="landing-footer"><span>GranoControl · Tecnología para el secado de granos</span><span>Una herramienta para una agricultura más precisa</span></footer>
+  </main>
 
   return <div className="app-shell">
     <aside className="sidebar">
       <a className="brand" href="#inicio"><span className="brand-mark"><Icon name="grain" size={23}/></span><span><b>Grano<span>Control</span></b><small>INDUSTRIAL MONITORING</small></span></a>
       <div className="workspace-label">ESPACIO DE TRABAJO</div>
-      <div className="unit-card"><span className="unit-icon"><Icon name="grid" size={18}/></span><span><b>Planta de secado</b><small>Unidad SECADOR_001</small></span><Icon name="chevron" size={15}/></div>
+      <div className="device-picker"><button className="unit-card" onClick={() => setDeviceMenu(v => !v)} aria-expanded={deviceMenu}><span className="unit-icon"><Icon name="grid" size={18}/></span><span><b>Planta de secado</b><small>Unidad {device}</small></span><Icon name="chevron" size={15}/></button>{deviceMenu && <div className="device-menu">{devices.map(item => <button key={item} onClick={() => { setDevice(item); setDeviceMenu(false) }}>Unidad {item}{item === device && <span>✓</span>}</button>)}<button className="add-device" onClick={() => { const name = `SECADOR_00${devices.length + 1}`; setDevices(items => [...items, name]); setDevice(name); setDeviceMenu(false) }}>＋ Añadir dispositivo</button><small>Simulación local · sin conexión de hardware</small></div>}</div>
       <nav className="navigation" aria-label="Navegación principal">
         <div className="nav-caption">MONITOREO</div>
         <button type="button" className={`nav-link ${page === 'overview' ? 'selected' : ''}`} onClick={() => setPage('overview')}><Icon name="grid"/>Resumen general</button>
@@ -121,7 +135,7 @@ function App() {
         {page === 'overview' && <>
         <section className={`process-card ${status?.drying_active ? 'process-active' : ''}`}>
           <div className="process-main"><div className="process-icon"><Icon name="grain" size={22}/></div><div className="process-copy"><div className="process-kicker">PROCESO ACTUAL <span className={`state-chip ${status?.drying_active ? status.drying_paused ? 'paused' : 'active' : ''}`}><i/>{processState}</span></div><h2>{status?.current_product || 'Ningún lote en proceso'}</h2><p>{status?.started_at ? `Inicio ${stamp(status.started_at, { dateStyle: 'medium', timeStyle: 'short' })}` : 'Los datos del proceso aparecerán cuando inicie un lote.'}</p></div></div>
-          <div className="process-metrics"><div><small>TIEMPO TRANSCURRIDO</small><b>{duration(status?.elapsed_time)}<span> h</span></b></div><div><small>TIEMPO RESTANTE</small><b>{duration(status?.remaining_time)}<span> h</span></b></div><div className="progress-metric"><small>AVANCE DEL CICLO <b>{progress}%</b></small><div className="progress-track"><span style={{ width: `${progress}%` }}/></div><small className="progress-caption">{status?.drying_active ? 'Proceso en ejecución' : 'Esperando inicio del proceso'}</small></div></div>
+          <div className="process-summary"><span className="summary-led"/><span><b>Monitoreo ambiental</b><small>Temperatura y humedad de la unidad seleccionada</small></span><span className="summary-device">{device}</span></div>
         </section>
         <section className="kpi-grid" aria-label="Indicadores principales">
           <article className="kpi-card"><div className="kpi-top"><span>Temperatura promedio</span><span className="kpi-icon temp"><Icon name="temp" size={17}/></span></div><div className="kpi-value">{number(avgTemp)}<small>°C</small></div><div className="kpi-foot"><span className="kpi-dot orange"/>Lectura más reciente</div></article>
@@ -138,7 +152,8 @@ function App() {
 
         {page === 'trends' &&
         <section className="section-block" id="tendencias"><div className="section-heading"><div><div className="section-label">ANÁLISIS DE DATOS</div><h2>Tendencias del proceso</h2><p>Comportamiento de las variables en las últimas lecturas.</p></div><select className="range-select" aria-label="Rango de tiempo" value={range} onChange={e => setRange(e.target.value)}><option>24 h</option><option>7 días</option><option>30 días</option></select></div>
-          <div className="chart-grid"><article className="chart-card"><div className="chart-title"><div><b>Temperatura promedio</b><small>°C · Todas las bandejas</small></div><span className="chart-current orange-text">{number(avgTemp)} °C</span></div><TrendChart rows={history} field="average_temperature" color="#e28b38" suffix="°" title="temperatura"/></article><article className="chart-card"><div className="chart-title"><div><b>Humedad promedio</b><small>% · Todas las bandejas</small></div><span className="chart-current blue-text">{number(avgHumidity)} %</span></div><TrendChart rows={history} field="average_humidity" color="#4f91bf" suffix="%" title="humedad"/></article></div>
+          <div className="chart-insights"><div><span className="insight-mark orange-mark">↗</span><span><small>PICO DE TEMPERATURA</small><b>{tempStats ? `${number(tempStats.max)} °C` : '—'}</b></span><small className="insight-context">Rango {range}</small></div><div><span className="insight-mark blue-mark">⌁</span><span><small>MÍNIMO DE HUMEDAD</small><b>{humidityStats ? `${number(humidityStats.min)} %` : '—'}</b></span><small className="insight-context">Rango {range}</small></div><div><span className="insight-mark green-mark">∿</span><span><small>LECTURAS ANALIZADAS</small><b>{history.length.toLocaleString('es-NI')}</b></span><small className="insight-context">Actualización automática</small></div></div>
+          <div className="chart-grid"><article className="chart-card"><div className="chart-title"><div><b>Temperatura promedio</b><small>°C · Todas las bandejas · Serie temporal</small></div><span className="chart-current orange-text">{number(avgTemp)} °C</span></div><TrendChart rows={history} field="average_temperature" color="#d97706" suffix=" °C" title="temperatura"/></article><article className="chart-card"><div className="chart-title"><div><b>Humedad promedio</b><small>% · Todas las bandejas · Serie temporal</small></div><span className="chart-current blue-text">{number(avgHumidity)} %</span></div><TrendChart rows={history} field="average_humidity" color="#0284c7" suffix=" %" title="humedad"/></article></div>
         </section>}
 
         {page === 'device' && <section className="section-block device-page"><div className="section-heading compact-heading"><div><div className="section-label">DISPOSITIVO</div><h2>Estado del sistema</h2><p>Conectividad reportada por la unidad.</p></div></div><article className="status-card">{[['ESP32', status?.esp32_online], ['Conexión Wi-Fi', status?.wifi_connected], ['Servidor Supabase', status?.server_connected], ['Ventilador 1', status?.fan_1_state], ['Ventilador 2', status?.fan_2_state]].map(([label, val]) => <div className="status-row" key={String(label)}><span><i className={`status-led ${val === true ? 'on' : val === false ? 'off' : ''}`}/>{label}</span><b className={val === true ? 'value-on' : val === false ? 'value-off' : ''}>{val === true ? 'Conectado' : val === false ? 'Desconectado' : 'Sin datos'}</b></div>)}<div className="status-foot">Último heartbeat <b>{stamp(status?.last_heartbeat, { dateStyle: 'medium', timeStyle: 'short' })}</b></div></article></section>}
