@@ -36,11 +36,13 @@ ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Filler, 
 ChartJS.defaults.font.family = "'DM Sans', sans-serif"
 function TrendChart({ rows, field, color, suffix, title }: { rows: DryingRow[]; field: keyof DryingRow; color: string; suffix: string; title: string }) {
   const ordered = [...rows].reverse()
+  const values = ordered.map(row => row[field] == null ? null : Number(row[field]))
+  if (!values.some(value => value != null && Number.isFinite(value))) return <div className="chart-empty">No hay lecturas en este rango. Selecciona un período mayor.</div>
   const dataset = {
     labels: ordered.map(row => stamp(row.recorded_at)),
     datasets: [{
       label: title,
-      data: ordered.map(row => row[field] == null ? null : Number(row[field])),
+      data: values,
       borderColor: color, backgroundColor: `${color}24`, fill: true, tension: 0.36,
       borderWidth: 2, pointRadius: ordered.length > 36 ? 0 : 2,
       pointHoverRadius: 4, pointBackgroundColor: color, spanGaps: true,
@@ -69,7 +71,7 @@ function App() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [lastSync, setLastSync] = useState<string | null>(null)
-  const [range, setRange] = useState('24 h')
+  const [range, setRange] = useState('7 días')
   const refresh = useCallback(async () => {
     if (!hasConfig) { setLoading(false); return }
     try {
@@ -129,7 +131,7 @@ function App() {
     <main className="main-content" id="inicio">
       <header className="topbar"><div className="breadcrumbs">Operaciones <Icon name="chevron" size={14}/><b>{({ overview: 'Resumen general', sensors: 'Sensores y bandejas', trends: 'Tendencias', history: 'Historial de lecturas', device: 'Estado del dispositivo' })[page]}</b></div><div className="top-actions"><span className="top-live"><i className={connected ? '' : 'offline'}/>{connected ? 'En línea' : 'Desconectado'}</span><button className="icon-button notification" aria-label="Notificaciones"><Icon name="bell"/><i/></button><div className="top-avatar">OP</div></div></header>
       <div className="page-wrap">
-        <section className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/>CENTRO DE OPERACIONES <span className="eyebrow-separator">/</span> SECADOR_001</div><h1>{({ overview: 'Resumen general', sensors: 'Sensores y bandejas', trends: 'Tendencias del proceso', history: 'Historial de lecturas', device: 'Estado del dispositivo' })[page]}</h1><p>{{ overview: 'Supervisa las condiciones y el avance del proceso de secado en tiempo real.', sensors: 'Consulta las mediciones actuales de cada bandeja.', trends: 'Analiza cómo cambian la temperatura y la humedad con el tiempo.', history: 'Revisa las lecturas registradas durante el proceso.', device: 'Consulta la conectividad y el estado de los equipos.' }[page]}</p></div><div className="heading-actions"><span className="last-updated">Última actualización <b>{lastSync ? stamp(lastSync) : '—'}</b></span><button className="button-secondary" onClick={() => void refresh()}><Icon name="refresh" size={16}/>Actualizar</button></div></section>
+        <section className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/>CENTRO DE OPERACIONES <span className="eyebrow-separator">/</span> SECADOR_001</div><h1>{({ overview: 'Resumen general', sensors: 'Sensores y bandejas', trends: 'Tendencias del proceso', history: 'Historial de lecturas', device: 'Estado del dispositivo' })[page]}</h1><p>{{ overview: 'Consulta las condiciones y el estado del proceso de secado.', sensors: 'Consulta las mediciones actuales de cada bandeja.', trends: 'Analiza cómo cambian la temperatura y la humedad con el tiempo.', history: 'Revisa las lecturas registradas durante el proceso.', device: 'Consulta la conectividad y el estado de los equipos.' }[page]}</p></div><div className="heading-actions"><span className="last-updated">Última lectura <b>{latest ? stamp(latest.recorded_at) : '—'}</b></span><button className="button-secondary" onClick={() => void refresh()}><Icon name="refresh" size={16}/>Actualizar</button></div></section>
         {!hasConfig && <div className="notice config-notice"><span>i</span><div><b>Conecta tu proyecto de Supabase</b><p>Configura <code>VITE_SUPABASE_URL</code> y <code>VITE_SUPABASE_ANON_KEY</code> en <code>.env.local</code> para cargar telemetría real.</p></div></div>}
         {error && <div className="notice error-notice"><span>!</span><div><b>No se pudo actualizar la telemetría</b><p>{error}</p></div><button className="button-secondary" onClick={() => void refresh()}>Reintentar</button></div>}
         {page === 'overview' && <>
